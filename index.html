@@ -158,6 +158,10 @@ footer{font-size:11.5px;color:var(--mu);padding:8px 16px 24px;max-width:920px;ma
 .snspp.aprobada{background:#eef5ef;border-color:#9fcbb0}.snspp.aprobada .rt{color:#1f6b45}
 .snspp.atendida{background:#eef2f8;border-color:#b9c9e2}
 .snspp.gen{margin:0 0 14px}
+.snspp .txt a.ref{font-weight:700;text-decoration:underline}
+.bh .snb{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#fbf0d4;color:#7a5a12;white-space:nowrap}
+.snsph{border:1.5px solid #d9bf7a;background:#fbf5e6;border-radius:10px;padding:10px 12px;margin:4px 0 12px;font-size:13.5px}
+.snsph b{color:#7a5a12}.snsph .ok{color:#2c4f80;font-weight:700}.snsph div{margin-top:4px;white-space:pre-wrap}
 .chipS{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#efe9e3;color:#6B5F62}
 .chipS.observaciones{background:#fbf0d4;color:#7a5a12}.chipS.atendida{background:#e3ebf6;color:#2c4f80}.chipS.aprobada{background:#dff0e5;color:#1f6b45}
 .revp .bok{background:linear-gradient(135deg,#3a9663,#2e7d4f);color:#fff}
@@ -420,18 +424,27 @@ function renderRev(b){
 function hallRef(n,ref){if(!ref)return '';const el=document.querySelector(`#fb${n} .brecha[data-gid="${ref}"]`);if(!el)return esc(ref);const i=[...document.querySelectorAll('#fb'+n+' .brecha')].indexOf(el)+1;const t=(el.querySelector('[name$="hallazgo"],textarea')||{}).value||'';return `Hallazgo ${i}${t?': «'+esc(t.slice(0,90))+(t.length>90?'…':'')+'»':''}`}
 function renderSnsp(b){
   const n=+b.dataset.n;let box=b.querySelector('.snspp');const s=SNSP[n]||{},ef=snspEf(n);
+  // Observación por hallazgo: insignia en el encabezado y recuadro dentro de cada tarjeta
+  const oh=(s.estado&&ef!=='aprobada')?(s.obsH||{}):{};
+  b.querySelectorAll('.brecha').forEach(el=>{const g=el.dataset.gid,t=oh[g];let bx=el.querySelector('.snsph'),bd=el.querySelector('.bh .snb');
+    if(!LIVE.on||!t){if(bx)bx.remove();if(bd)bd.remove();return}
+    if(!bd){bd=document.createElement('span');bd.className='snb';bd.textContent='Observación SNSP';const st=el.querySelector('.bh .bst');if(st)st.parentNode.insertBefore(bd,st)}
+    if(!bx){bx=document.createElement('div');bx.className='snsph';const body=el.querySelector('.bbody');body.insertBefore(bx,body.firstChild)}
+    bx.innerHTML=`<b>Observación de la Coordinación Estatal SNSP</b>${ef==='atendida'?' <span class="ok">· atendida</span>':''}<div>${esc(t)}</div>`});
   if(!LIVE.on||!s.estado){if(box)box.remove();return}
   if(!box){box=document.createElement('div');const rv=b.querySelector('.revp');if(rv)b.insertBefore(box,rv);else b.appendChild(box)}
   box.className='snspp '+ef;
   let det='';
   if(ef==='aprobada')det=`✓ La Coordinación Estatal aprobó esta FESP · <b>${esc(s.por||'')}</b> · ${fechaHora(s.ts)}${s.obs?`<br>${esc(s.obs)}`:''}<br>La FESP queda cerrada; para cualquier cambio comuníquese con la Coordinación Estatal.`;
   else{
-    det=`<b>${esc(s.por||'Coordinación Estatal SNSP')}</b> · ${fechaHora(s.ts)}${s.hallazgo?`<br><span class="ref">Referente a: ${hallRef(n,s.hallazgo)}</span>`:''}<div class="txt">${esc(s.obs||'')}</div>`+
+    const hz=[...b.querySelectorAll('.brecha')].map((el,i)=>oh[el.dataset.gid]?`<div class="txt"><a href="#" class="ref" onclick="event.preventDefault();abrirHallazgo('${el.dataset.gid}')">Hallazgo ${i+1}</a>: ${esc(oh[el.dataset.gid])}</div>`:'').join('');
+    det=`<b>${esc(s.por||'Coordinación Estatal SNSP')}</b> · ${fechaHora(s.ts)}${s.hallazgo?`<br><span class="ref">Referente a: ${hallRef(n,s.hallazgo)}</span>`:''}${hz}${s.obs?`<div class="txt"><b>FESP:</b> ${esc(s.obs)}</div>`:''}`+
       (ef==='atendida'?'<div class="nota">↻ Atendida: la Jefatura Jurisdiccional volvió a validar. Pendiente de revisión de la Coordinación Estatal.</div>':
       '<div class="nota">Atienda las observaciones en esta FESP; después la Jefatura Jurisdiccional debe validarla de nuevo.</div>');
   }
   box.innerHTML=`<div class="rt">Retroalimentación de la Coordinación Estatal SNSP · <span class="est">${SNSP_TXT[ef]}</span></div>${det}`;
 }
+function abrirHallazgo(g){const el=document.querySelector(`.brecha[data-gid="${g}"]`);if(!el)return;el.classList.add('open');el.scrollIntoView({behavior:'smooth',block:'start'})}
 function renderSnspGeneral(){
   let el=$('snspGen');const g=SNSP[0]||{};
   if(!g.obs){if(el)el.remove();return}
@@ -1116,3 +1129,4 @@ boot();
 </script>
 </body>
 </html>
+
