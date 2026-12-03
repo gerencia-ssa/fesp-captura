@@ -225,7 +225,8 @@ let PIN = '', selJur = '', tmr = null, abiertos = new Set(), ALC = '';
 const SNT = {'':'Sin dictamen SNSP', observaciones:'SNSP: con observaciones', atendida:'SNSP: atendida, por revisar', aprobada:'Aprobada por SNSP'};
 const snChip = s => { const e = (s && s.efectivo) || ''; return e ? `<span class="snc ${e}">${SNT[e]}</span>` : ''; };
 const SN_DRAFT = {};
-let SN_POR = ''; try { SN_POR = localStorage.getItem('fesp_snsp_por') || ''; } catch (e) {}
+let SN_POR = '', SN_KEY = ''; try { SN_POR = localStorage.getItem('fesp_snsp_por') || ''; SN_KEY = sessionStorage.getItem('fesp_snsp_key') || ''; } catch (e) {}
+const emite = () => ALC === 'estatal' && !!SN_KEY;
 try { PIN = sessionStorage.getItem('fesp_tablero_pin') || ''; } catch (e) {}
 
 if (IMG.logo) $('logo').innerHTML = `<img src="${IMG.logo}" alt="Secretaría de Salud · Servicio Nacional de Salud Pública" onerror="this.parentNode.innerHTML='<span class=logo-txt>Salud · SNSP</span>'">`;
@@ -297,7 +298,7 @@ function snBox(f) {
   const oh = s.obsH || {};
   if (ef) h += `<div><span class="snc ${ef}">${SNT[ef]}</span> · ${esc(s.por || '')} · ${fHora(s.ts)}${s.hallazgo && hRef(f, s.hallazgo) ? `<br><span class="meta">Referente a: ${hRef(f, s.hallazgo)}</span>` : ''}${f.brechas.map((b, i) => oh[b.gid] ? `<div class="sno"><b>H${i + 1}:</b> ${esc(oh[b.gid])}</div>` : '').join('')}${s.obs ? `<div class="sno"><b>FESP:</b> ${esc(s.obs)}</div>` : ''}${ef === 'atendida' && f.revision ? `<div class="meta">La Jefatura validó de nuevo · ${esc(f.revision.por || '')} · ${fHora(f.revision.ts)}${f.revision.obs ? ' · ' + esc(f.revision.obs) : ''}</div>` : ''}</div>`;
   h += snHist(s);
-  if (ALC === 'estatal') {
+  if (emite()) {
     const puede = rv === 'validada' || s.estado === 'observaciones';
     if (!puede) h += `<div class="meta">Disponible cuando la Jefatura Jurisdiccional valide esta FESP.</div>`;
     else {
@@ -316,7 +317,10 @@ function snGeneral(d) {
   const g = d.snspGeneral || {};
   let h = '';
   if (g.obs) h += `<div class="snbox gen"><div class="snt">Observación general de la Coordinación Estatal SNSP</div><div class="meta">${esc(g.por || '')} · ${fHora(g.ts)}</div><div class="sno">${esc(g.obs)}</div>${snHist(g)}</div>`;
-  if (ALC === 'estatal') h += `<div class="snbox gen edit"><div class="snt">Retroalimentación estatal · ${esc(d.jur)}</div>
+  if (ALC === 'estatal' && !SN_KEY) h += `<div class="snbox gen edit"><div class="snt">Retroalimentación estatal</div>
+    <div class="meta">Con el PIN del tablero solo se consulta. Para emitir observaciones o aprobar FESP ingrese la <b>clave SNSP</b>.</div>
+    <div class="snb"><input id="snKey" type="password" autocomplete="off" placeholder="Clave SNSP" style="max-width:220px;margin-top:0"><button type="button" class="btn" id="snKeyBtn">Activar retroalimentación</button></div></div>`;
+  if (emite()) h += `<div class="snbox gen edit"><div class="snt">Retroalimentación estatal · ${esc(d.jur)} <button type="button" class="btn sec" id="snSalir" style="float:right;padding:4px 10px;font-size:12px">Cerrar sesión SNSP</button></div>
     <label class="meta">Nombre de quien emite la retroalimentación</label><input id="snPor" type="text" value="${esc(SN_POR)}" placeholder="Nombre y cargo · Coordinación Estatal SNSP">
     <label class="meta" style="margin-top:8px;display:block">Observación general para la Jurisdicción (opcional)</label><textarea id="snGen" placeholder="Observación general…">${esc(SN_DRAFT.gen != null ? SN_DRAFT.gen : (g.obs || ''))}</textarea>
     <div class="snb"><button type="button" class="btn" id="snGenBtn">Guardar observación general</button></div></div>`;
@@ -327,7 +331,8 @@ async function snGuardar(n, estado, obs, obsH) {
   if (n > 0 && estado === 'observaciones' && !obs.trim() && !Object.keys(obsH).length) { alertSn('Escriba al menos una observación: en un hallazgo o en la FESP.'); return; }
   SN_POR = ($('snPor') || {}).value || SN_POR; try { localStorage.setItem('fesp_snsp_por', SN_POR); } catch (e) {}
   try {
-    const r = await api({action:'snsp', jur:selJur, pin:PIN, claves:[PIN], n, estado, obs, obsH, por:SN_POR});
+    const r = await api({action:'snsp', jur:selJur, pin:PIN, claves:[PIN], claveSnsp:SN_KEY, n, estado, obs, obsH, por:SN_POR});
+    if (r && r.claveSnsp) { SN_KEY = ''; try { sessionStorage.removeItem('fesp_snsp_key'); } catch (e) {} alertSn(r.msg); cargar(); return; }
     if (!r || !r.ok) { alertSn((r && r.msg) || 'No se pudo guardar.'); return; }
     if (n === 0) delete SN_DRAFT.gen; else delete SN_DRAFT[n];
     alertSn(n === 0 ? 'Observación general guardada.' : estado === 'aprobada' ? `FESP ${n} aprobada por la Coordinación Estatal.` : estado === 'observaciones' ? `Observaciones enviadas: la FESP ${n} se reabrió para la Jurisdicción.` : `Se quitó el dictamen de la FESP ${n}.`);
@@ -369,6 +374,14 @@ function renderDetalle(d) {
     }));
   });
   if ($('snGen')) { $('snGen').addEventListener('input', e => { SN_DRAFT.gen = e.target.value; }); $('snGenBtn').addEventListener('click', () => snGuardar(0, '', $('snGen').value, {})); }
+  if ($('snKeyBtn')) {
+    const act = async () => { const k = $('snKey').value.trim(); if (!k) return;
+      try { const r = await api({action:'snspAcceso', pin:PIN, claves:[PIN], claveSnsp:k});
+        if (r && r.ok) { SN_KEY = k; try { sessionStorage.setItem('fesp_snsp_key', k); } catch (e) {} alertSn('Retroalimentación SNSP activada en este navegador.'); cargar(); }
+        else alertSn((r && r.msg) || 'Clave SNSP incorrecta.'); } catch (e) { alertSn('Sin conexión con el servidor.'); } };
+    $('snKeyBtn').addEventListener('click', act); $('snKey').addEventListener('keydown', e => { if (e.key === 'Enter') act(); });
+  }
+  if ($('snSalir')) $('snSalir').addEventListener('click', () => { SN_KEY = ''; try { sessionStorage.removeItem('fesp_snsp_key'); } catch (e) {} cargar(); });
   if ($('snPor')) $('snPor').addEventListener('input', e => { SN_POR = e.target.value; try { localStorage.setItem('fesp_snsp_por', SN_POR); } catch (er) {} });
 }
 function confirmSn(n) { const b = document.querySelector(`.snf[data-n="${n}"] [data-a=quitar]`); if (b && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '¿Confirmar? Quitar dictamen'; return false; } return true; }
@@ -513,8 +526,3 @@ cargar();
 </script>
 </body>
 </html>
-
-
-
-
-
