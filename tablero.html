@@ -93,6 +93,23 @@ footer img{height:70px;width:auto}
 .rvc{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px}
 .rvc.validada{background:#dff0e5;color:var(--ok)}.rvc.ajustes{background:#fdecea;color:var(--lo)}.rvc.corregida{background:#fbecc9;color:#7a4e0b}.rvc.pend{background:#f4f1ee;color:#a99f96}
 .revobs{padding:0 14px 10px;font-size:12.5px;color:var(--mu)}
+.snc{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px;background:#f4f1ee;color:#8a7f76}
+.snc.observaciones{background:#fbf0d4;color:#7a5a12}.snc.atendida{background:#e3ebf6;color:#2c4f80}.snc.aprobada{background:#AE851E;color:#fff}
+.fc .sn{position:absolute;left:-5px;top:-6px;font-size:10px;font-weight:800;border-radius:999px;width:15px;height:15px;line-height:15px;text-align:center;background:#AE851E;color:#fff}
+.fc .sn.observaciones{background:#d9a21b}.fc .sn.atendida{background:#3b6ea8}
+.snbox{margin:6px 14px 14px;padding:12px 14px;border:1.5px solid #d9bf7a;border-radius:12px;background:#fbf5e6;font-size:13px}
+.snbox.aprobada{background:#f3efe2;border-color:#AE851E}.snbox.atendida{background:#eef2f8;border-color:#b9c9e2}
+.snbox.gen{margin:0 0 14px}.snbox.gen.edit{background:#fff}
+.snbox .snt{font-weight:700;color:#7a5a12;margin-bottom:6px}
+.snbox .sno{margin-top:6px;white-space:pre-wrap}
+.snbox textarea,.snbox select,.snbox input[type=text]{width:100%;margin-top:8px;font:inherit;padding:8px 10px;border:1px solid #d9cfc7;border-radius:8px;background:#fff;box-sizing:border-box}
+.snbox textarea{min-height:70px}
+.snbox .snr{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}.snbox .snr label{font-weight:600;cursor:pointer}
+.snbox .snb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.snbox .btn.sec{background:#fff;color:#701631;border:1px solid #701631}
+.snh{margin-top:8px}.snh summary{cursor:pointer;font-size:12.5px;color:#7a5a12;font-weight:600}.snh .hi{border-top:1px dashed #e5d3a3;padding:6px 0;font-size:12.5px}
+#snToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#3D2F33;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:99;max-width:90vw}
+#snToast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .dethead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 10px}
 .dethead h3{margin:0}
 .btn.sec{background:#fff;color:var(--g);border:1.5px solid var(--g)}
@@ -160,9 +177,9 @@ footer img{height:70px;width:auto}
 </div></section>
 <main>
   <div id="pinBox" class="pin hide">
-    <b>Acceso al tablero estatal</b>
-    <p style="color:var(--mu);font-size:13.5px;margin:6px 0 0">Ingrese el PIN asignado por la Coordinación Estatal.</p>
-    <input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN">
+    <b>Acceso al tablero</b>
+    <p style="color:var(--mu);font-size:13.5px;margin:6px 0 0">Coordinación Estatal: PIN estatal. Jurisdicciones: contraseña maestra de la Jurisdicción o la de su equipo FESP (solo verá su Jurisdicción).</p>
+    <input id="pin" type="password" autocomplete="off" autocapitalize="characters" aria-label="PIN o contraseña">
     <div class="err" id="pinErr"></div>
     <button class="btn" type="button" id="pinBtn">Entrar</button>
   </div>
@@ -203,7 +220,11 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const EST = {pend:'Pendiente', mid:'En proceso', ok:'Completa', sin:'Sin brecha', no:'No seleccionada'};
 const REVT = {'':'Pendiente de revisión', validada:'Validada', ajustes:'Requiere ajustes', corregida:'Corregida · por revisar'};
 const revChip = r => { const e = (r && r.estado) || ''; return `<span class="rvc ${e || 'pend'}">${REVT[e]}${r && r.por && e ? ' · ' + esc(r.por) : ''}</span>`; };
-let PIN = '', selJur = '', tmr = null, abiertos = new Set();
+let PIN = '', selJur = '', tmr = null, abiertos = new Set(), ALC = '';
+const SNT = {'':'Sin dictamen SNSP', observaciones:'SNSP: con observaciones', atendida:'SNSP: atendida, por revisar', aprobada:'Aprobada por SNSP'};
+const snChip = s => { const e = (s && s.efectivo) || ''; return e ? `<span class="snc ${e}">${SNT[e]}</span>` : ''; };
+const SN_DRAFT = {};
+let SN_POR = ''; try { SN_POR = localStorage.getItem('fesp_snsp_por') || ''; } catch (e) {}
 try { PIN = sessionStorage.getItem('fesp_tablero_pin') || ''; } catch (e) {}
 
 if (IMG.logo) $('logo').innerHTML = `<img src="${IMG.logo}" alt="Secretaría de Salud · Servicio Nacional de Salud Pública" onerror="this.parentNode.innerHTML='<span class=logo-txt>Salud · SNSP</span>'">`;
@@ -233,8 +254,12 @@ $('pinBtn').addEventListener('click', () => { PIN = $('pin').value.trim(); try {
 $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
 
 function render(r) {
-  $('pinBox').classList.add('hide'); $('panel').classList.remove('hide');
+  $('pinBox').classList.add('hide'); $('panel').classList.remove('hide'); ALC = r.alcance || '';
   const js = r.jurisdicciones || [];
+  if (selJur && !js.some(j => j.jur === selJur)) selJur = '';
+  if (!selJur && r.alcance === 'jurisdiccional' && js.length === 1) selJur = js[0].jur;
+  const eb = document.querySelector('.eyebrow');
+  if (eb) eb.textContent = r.alcance === 'jurisdiccional' ? 'Tablero jurisdiccional · ' + js.map(j => j.jur).join(', ') : 'Tablero estatal · Funciones Esenciales de Salud Pública';
   const prom = js.length ? Math.round(js.reduce((a, j) => a + j.avance, 0) / js.length) : 0;
   const enl = js.reduce((a, j) => a + j.enLinea.length, 0), env = js.reduce((a, j) => a + j.enviadas, 0);
   $('kAv').textContent = prom + '%'; $('kAv').style.color = color(prom);
@@ -248,7 +273,8 @@ function render(r) {
       ${j.enLinea.length ? `<div class="chips">${j.enLinea.map(p => `<span class="pc">${esc(p.name)} <i>${esc(p.sec || '')}</i></span>`).join('')}</div>` : ''}
       <div class="meta">Enviadas a la matriz: <b>${j.enviadas} de 11</b>${j.ultimoEnvio ? ' · último envío ' + hace(j.ultimoEnvio) : ''}</div>
       <div class="meta">Revisión de la Jefatura: <b>${j.fesp.filter(f => f.revision && f.revision.estado === 'validada').length} de 11 validadas</b>${j.fesp.some(f => f.revision && f.revision.estado === 'ajustes') ? ` · <span style="color:var(--lo);font-weight:700">${j.fesp.filter(f => f.revision && f.revision.estado === 'ajustes').length} con ajustes</span>` : ''}</div>
-      <div class="fg">${j.fesp.map(f => `<div class="fc ${f.estado}${f.revision && f.revision.estado ? ' rv-' + f.revision.estado : ''}" title="FESP ${f.n} · ${esc(f.corto)} · ${EST[f.estado]}${f.revision && f.revision.estado ? ' · revisión: ' + REVT[f.revision.estado] : ''}${f.brechas ? ' · ' + f.brechas + ' hallazgos' : ''}${f.editando.length ? ' · editando: ' + esc(f.editando.join(', ')) : ''}${f.enviada ? ' · enviada' : ''}">${f.n}${f.editando.length ? '<span class="ed"></span>' : ''}${f.enviada ? '<span class="env">✓</span>' : ''}</div>`).join('')}</div>
+      <div class="meta">Coordinación Estatal SNSP: <b>${j.fesp.filter(f => f.snsp && f.snsp.efectivo === 'aprobada').length} de 11 aprobadas</b>${['observaciones', 'atendida'].map(k => { const c = j.fesp.filter(f => f.snsp && f.snsp.efectivo === k).length; return c ? ` · <span class="snc ${k}">${c} ${k === 'observaciones' ? 'con observaciones' : 'atendidas'}</span>` : ''; }).join('')}</div>
+      <div class="fg">${j.fesp.map(f => `<div class="fc ${f.estado}${f.revision && f.revision.estado ? ' rv-' + f.revision.estado : ''}" title="FESP ${f.n} · ${esc(f.corto)} · ${EST[f.estado]}${f.revision && f.revision.estado ? ' · revisión: ' + REVT[f.revision.estado] : ''}${f.snsp && f.snsp.efectivo ? ' · ' + SNT[f.snsp.efectivo] : ''}${f.brechas ? ' · ' + f.brechas + ' hallazgos' : ''}${f.editando.length ? ' · editando: ' + esc(f.editando.join(', ')) : ''}${f.enviada ? ' · enviada' : ''}">${f.n}${f.editando.length ? '<span class="ed"></span>' : ''}${f.enviada ? '<span class="env">✓</span>' : ''}${f.snsp && f.snsp.efectivo ? `<span class="sn ${f.snsp.efectivo}">${f.snsp.efectivo === 'aprobada' ? '★' : f.snsp.efectivo === 'atendida' ? '↻' : '!'}</span>` : ''}</div>`).join('')}</div>
     </article>`).join('');
   $('grid').querySelectorAll('.jc').forEach(c => {
     const ir = () => { selJur = c.dataset.jur; abiertos = new Set(); render(r); detalle(true); };
@@ -258,8 +284,58 @@ function render(r) {
   $('dot').classList.remove('off');
 }
 
+function snHist(s) {
+  const hs = (s && s.historial) || [];
+  if (!hs.length) return '';
+  return `<details class="snh"><summary>Historial (${hs.length})</summary>${hs.slice().reverse().map(x => `<div class="hi"><b>${x.estado ? SNT[x.estado] : 'Observación general'}</b> · ${esc(x.por)} · ${x.ts ? fHora(x.ts) : ''}${x.obs ? `<br>${esc(x.obs)}` : ''}${x.respuesta ? `<br><i>Respuesta de la Jefatura (${esc(x.respuestaPor || '')}, ${fHora(x.respuestaTs)}):</i> ${esc(x.respuesta)}` : ''}</div>`).join('')}</details>`;
+}
+function hRef(f, gid) { if (!gid) return ''; const i = f.brechas.findIndex(b => b.gid === gid); return i < 0 ? '' : `H${i + 1} · ${esc((f.brechas[i].hallazgo || '').slice(0, 90))}${(f.brechas[i].hallazgo || '').length > 90 ? '…' : ''}`; }
+function snBox(f) {
+  const s = f.snsp || {}, ef = s.efectivo || '', rv = (f.revision || {}).estado || '';
+  let h = `<div class="snbox ${ef}"><div class="snt">Retroalimentación de la Coordinación Estatal SNSP</div>`;
+  if (ef) h += `<div><span class="snc ${ef}">${SNT[ef]}</span> · ${esc(s.por || '')} · ${fHora(s.ts)}${s.hallazgo && hRef(f, s.hallazgo) ? `<br><span class="meta">Referente a: ${hRef(f, s.hallazgo)}</span>` : ''}${s.obs ? `<div class="sno">${esc(s.obs)}</div>` : ''}${ef === 'atendida' && f.revision ? `<div class="meta">La Jefatura validó de nuevo · ${esc(f.revision.por || '')} · ${fHora(f.revision.ts)}${f.revision.obs ? ' · ' + esc(f.revision.obs) : ''}</div>` : ''}</div>`;
+  h += snHist(s);
+  if (ALC === 'estatal') {
+    const puede = rv === 'validada' || s.estado === 'observaciones';
+    if (!puede) h += `<div class="meta">Disponible cuando la Jefatura Jurisdiccional valide esta FESP.</div>`;
+    else {
+      const dr = SN_DRAFT[f.n] || {estado: s.estado === 'aprobada' ? 'aprobada' : 'observaciones', obs: s.estado === 'observaciones' ? s.obs || '' : '', hallazgo: s.hallazgo || ''};
+      h += `<div class="snf" data-n="${f.n}">
+        <div class="snr"><label><input type="radio" name="snE${f.n}" value="observaciones"${dr.estado !== 'aprobada' ? ' checked' : ''}> ✎ Con observaciones</label>
+        <label><input type="radio" name="snE${f.n}" value="aprobada"${dr.estado === 'aprobada' ? ' checked' : ''}${rv !== 'validada' ? ' disabled title="La Jefatura debe validar de nuevo"' : ''}> ✓ Aprobar FESP</label></div>
+        <select class="snH"><option value="">Toda la FESP (sin hallazgo específico)</option>${f.brechas.map((b, i) => `<option value="${esc(b.gid)}"${dr.hallazgo === b.gid ? ' selected' : ''}>H${i + 1} · ${esc((b.hallazgo || '').slice(0, 70))}</option>`).join('')}</select>
+        <textarea class="snO" placeholder="Observaciones para la Jurisdicción (obligatorias si hay observaciones; opcionales al aprobar)">${esc(dr.obs)}</textarea>
+        <div class="snb"><button type="button" class="btn" data-a="guardar">Guardar retroalimentación</button>${s.estado ? '<button type="button" class="btn sec" data-a="quitar">Quitar dictamen</button>' : ''}</div></div>`;
+    }
+  }
+  return h + '</div>';
+}
+function snGeneral(d) {
+  const g = d.snspGeneral || {};
+  let h = '';
+  if (g.obs) h += `<div class="snbox gen"><div class="snt">Observación general de la Coordinación Estatal SNSP</div><div class="meta">${esc(g.por || '')} · ${fHora(g.ts)}</div><div class="sno">${esc(g.obs)}</div>${snHist(g)}</div>`;
+  if (ALC === 'estatal') h += `<div class="snbox gen edit"><div class="snt">Retroalimentación estatal · ${esc(d.jur)}</div>
+    <label class="meta">Nombre de quien emite la retroalimentación</label><input id="snPor" type="text" value="${esc(SN_POR)}" placeholder="Nombre y cargo · Coordinación Estatal SNSP">
+    <label class="meta" style="margin-top:8px;display:block">Observación general para la Jurisdicción (opcional)</label><textarea id="snGen" placeholder="Observación general…">${esc(SN_DRAFT.gen != null ? SN_DRAFT.gen : (g.obs || ''))}</textarea>
+    <div class="snb"><button type="button" class="btn" id="snGenBtn">Guardar observación general</button></div></div>`;
+  return h;
+}
+async function snGuardar(n, estado, obs, hallazgo) {
+  if (n > 0 && estado === 'observaciones' && !obs.trim()) { alertSn('Escriba las observaciones para la Jurisdicción.'); return; }
+  SN_POR = ($('snPor') || {}).value || SN_POR; try { localStorage.setItem('fesp_snsp_por', SN_POR); } catch (e) {}
+  try {
+    const r = await api({action:'snsp', jur:selJur, pin:PIN, claves:[PIN], n, estado, obs, hallazgo, por:SN_POR});
+    if (!r || !r.ok) { alertSn((r && r.msg) || 'No se pudo guardar.'); return; }
+    if (n === 0) delete SN_DRAFT.gen; else delete SN_DRAFT[n];
+    alertSn(n === 0 ? 'Observación general guardada.' : estado === 'aprobada' ? `FESP ${n} aprobada por la Coordinación Estatal.` : estado === 'observaciones' ? `Observaciones enviadas: la FESP ${n} se reabrió para la Jurisdicción.` : `Se quitó el dictamen de la FESP ${n}.`);
+    cargar();
+  } catch (e) { alertSn('Sin conexión con el servidor.'); }
+}
+function alertSn(m) { let t = $('snToast'); if (!t) { t = document.createElement('div'); t.id = 'snToast'; document.body.appendChild(t); } t.textContent = m; t.className = 'show'; clearTimeout(t._t); t._t = setTimeout(() => t.className = '', 4500); }
 function renderDetalle(d) {
   const box = $('det'); box.classList.remove('hide');
+  const act = document.activeElement;
+  if (act && box.contains(act) && /TEXTAREA|INPUT|SELECT/.test(act.tagName)) return;
   const filas = (f) => f.brechas.length ? `<table class="stack"><thead><tr><th>#</th><th>Hallazgo</th><th>M · R · F · V</th><th class="n">Puntaje</th><th>Grado</th><th>Avance</th><th>Estado</th></tr></thead><tbody>${
     f.brechas.map((b, i) => `<tr>
       <td data-l="#">H${i + 1}</td>
@@ -271,16 +347,28 @@ function renderDetalle(d) {
       <td data-l="Estado">${b.editando ? `<span class="ed2">✎ ${esc(b.editando)}</span>` : (b.ultimoPor ? `<span style="font-size:12px;color:var(--mu)">${esc(b.ultimoPor)} · ${hace(b.ultimo)}</span>` : '')}</td>
     </tr>`).join('')}</tbody></table>` : '<div class="vacio">Aún no hay hallazgos registrados.</div>';
   const estado = f => !f.sel ? 'no' : f.sinBrecha ? (f.obs ? 'sin' : 'mid') : !f.brechas.length ? 'pend' : f.brechas.every(b => b.campos === b.total) ? 'ok' : f.brechas.some(b => b.campos > 2) ? 'mid' : 'pend';
-  box.innerHTML = `<div class="dethead"><h3>Detalle · ${esc(d.jur)}</h3><button class="btn" type="button" id="btnInf">📄 Informe para validación</button></div>` + d.fesp.map(f => {
+  box.innerHTML = `<div class="dethead"><h3>Detalle · ${esc(d.jur)}</h3><button class="btn" type="button" id="btnInf">📄 Informe para validación</button></div>` + snGeneral(d) + d.fesp.map(f => {
     const st = estado(f), ed = f.brechas.filter(b => b.editando).map(b => b.editando);
     return `<details class="fx" data-n="${f.n}"${abiertos.has(f.n) ? ' open' : ''}><summary><span class="num">${f.n}</span><b>${esc(f.corto)}</b>
-      <span class="st ${st}">${EST[st]}</span>${revChip(f.revision)}${f.brechas.length ? `<span class="st pend">${f.brechas.length} hallazgos</span>` : ''}${ed.length ? `<span class="ed2">✎ ${esc([...new Set(ed)].join(', '))}</span>` : ''}</summary>
+      <span class="st ${st}">${EST[st]}</span>${revChip(f.revision)}${snChip(f.snsp)}${f.brechas.length ? `<span class="st pend">${f.brechas.length} hallazgos</span>` : ''}${ed.length ? `<span class="ed2">✎ ${esc([...new Set(ed)].join(', '))}</span>` : ''}</summary>
       ${f.revision && f.revision.obs ? `<div class="revobs"><b>Observaciones de la Jefatura:</b> ${esc(f.revision.obs)}</div>` : ''}
-      ${f.sinBrecha ? `<div class="obs"><b>Sin brecha identificada.</b> ${esc(f.obs)}</div>` : filas(f)}</details>`;
+      ${f.sinBrecha ? `<div class="obs"><b>Sin brecha identificada.</b> ${esc(f.obs)}</div>` : filas(f)}${snBox(f)}</details>`;
   }).join('');
   box.querySelectorAll('details.fx').forEach(x => x.addEventListener('toggle', () => { const n = +x.dataset.n; x.open ? abiertos.add(n) : abiertos.delete(n); }));
   $('btnInf').addEventListener('click', generarInforme);
+  box.querySelectorAll('.snf').forEach(fm => {
+    const n = +fm.dataset.n, leer = () => ({estado: (fm.querySelector('input[type=radio]:checked') || {}).value || 'observaciones', obs: fm.querySelector('.snO').value, hallazgo: fm.querySelector('.snH').value});
+    fm.addEventListener('input', () => { SN_DRAFT[n] = leer(); }); fm.addEventListener('change', () => { SN_DRAFT[n] = leer(); });
+    fm.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const v = leer();
+      if (b.dataset.a === 'quitar') { if (confirmSn(n)) snGuardar(n, '', '', ''); return; }
+      snGuardar(n, v.estado, v.obs, v.hallazgo);
+    }));
+  });
+  if ($('snGen')) { $('snGen').addEventListener('input', e => { SN_DRAFT.gen = e.target.value; }); $('snGenBtn').addEventListener('click', () => snGuardar(0, '', $('snGen').value, '')); }
+  if ($('snPor')) $('snPor').addEventListener('input', e => { SN_POR = e.target.value; try { localStorage.setItem('fesp_snsp_por', SN_POR); } catch (er) {} });
 }
+function confirmSn(n) { const b = document.querySelector(`.snf[data-n="${n}"] [data-a=quitar]`); if (b && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '¿Confirmar? Quitar dictamen'; return false; } return true; }
 
 /* ---------- informe para validación ---------- */
 let INF = null;
@@ -307,14 +395,20 @@ function informeHTML(d) {
   <div style="font-size:15px;font-weight:600">${esc(d.jur)}</div>
   <div class="meta">Generado el ${fHora(d.generado)} con la captura en curso registrada en el servidor. ${nH} hallazgos en ${sel.length} FESP; ${nOk} completos.</div>
   <h2>Resumen por FESP</h2>
-  <table><tr><th>FESP</th><th>Estado de captura</th><th>Hallazgos (completos)</th><th>Priorización consolidada</th><th>Revisión de la Jefatura</th><th>Enviada a la matriz</th></tr>
+  <table><tr><th>FESP</th><th>Estado de captura</th><th>Hallazgos (completos)</th><th>Priorización consolidada</th><th>Revisión de la Jefatura</th><th>Coordinación Estatal SNSP</th><th>Enviada a la matriz</th></tr>
   ${d.fesp.map(f => `<tr><td>${f.n}. ${esc(f.corto)}</td><td>${EST[estadoF(f)]}</td><td>${f.sinBrecha ? 'Sin brecha' : `${f.brechas.length} (${f.brechas.filter(b => b.campos === b.total).length})`}</td>
     <td>${f.consolidado ? `${f.consolidado.grado} · ${f.consolidado.puntaje}/12` : (f.sinBrecha ? 'No aplica' : '<span class="pend">Incompleta</span>')}</td>
     <td>${REVT[(f.revision && f.revision.estado) || '']}${f.revision && f.revision.por && f.revision.estado ? `<br><span class="meta">${esc(f.revision.por)} · ${fHora(f.revision.ts)}</span>` : ''}</td>
+    <td>${f.snsp && f.snsp.efectivo ? SNT[f.snsp.efectivo] + `<br><span class="meta">${esc(f.snsp.por || '')} · ${fHora(f.snsp.ts)}</span>` : 'Sin dictamen'}</td>
     <td>${f.envio ? `Sí · ${esc(f.envio.folio)}<br><span class="meta">${fHora(f.envio.t)}</span>` : 'No'}</td></tr>`).join('')}</table>
   <p class="meta">Escala de priorización: Alta 3, Media 2, Baja 1 por criterio; puntaje total Baja 1–4, Media 5–8, Alta 9–12. La priorización consolidada es el promedio redondeado de los hallazgos por criterio, igual que en la matriz oficial.</p>`;
+  if (d.snspGeneral && d.snspGeneral.obs) h += `<table><tr><td class="k">Observación general de la Coordinación Estatal SNSP</td><td>${esc(d.snspGeneral.obs)}<br><span class="meta">${esc(d.snspGeneral.por || '')} · ${fHora(d.snspGeneral.ts)}</span></td></tr></table>`;
   sel.forEach(f => {
     h += `<section class="fesp"><h2>FESP ${f.n}. ${esc(f.corto)}</h2><p class="meta">${esc(f.nombre)} · ${esc(f.area)}</p>`;
+    if (f.snsp && (f.snsp.efectivo || (f.snsp.historial || []).length)) {
+      const s = f.snsp;
+      h += `<table><tr><td class="k">Retroalimentación de la Coordinación Estatal SNSP</td><td>${s.efectivo ? `<b>${SNT[s.efectivo]}</b> · ${esc(s.por || '')} · ${fHora(s.ts)}${s.hallazgo && hRef(f, s.hallazgo) ? '<br>Referente a: ' + hRef(f, s.hallazgo) : ''}${s.obs ? '<br>' + esc(s.obs) : ''}` : 'Sin dictamen vigente'}${(s.historial || []).length ? '<br><span class="meta">Rondas anteriores: ' + s.historial.map(x => `${x.estado ? SNT[x.estado] : 'general'} (${x.ts ? fHora(x.ts) : ''})${x.obs ? ': ' + esc(x.obs) : ''}${x.respuesta ? ' — Respuesta: ' + esc(x.respuesta) : ''}`).join(' · ') + '</span>' : ''}</td></tr></table>`;
+    }
     if (f.revision && f.revision.estado) h += `<table><tr><td class="k">Revisión de la Jefatura Jurisdiccional</td><td><b>${REVT[f.revision.estado]}</b> · ${esc(f.revision.por || '')} · ${fHora(f.revision.ts)}${f.revision.obs ? '<br>Observaciones: ' + esc(f.revision.obs) : ''}${f.revision.estado === 'corregida' ? '<br>Corregida por ' + esc(f.revision.corregidaPor || '') + ' · ' + fHora(f.revision.tsCorr) : ''}</td></tr></table>`;
     if (f.sinBrecha) { h += `<table><tr><td class="k">Resultado</td><td>Sin brecha identificada</td></tr><tr><td class="k">Observaciones</td><td>${val(f.obs, true)}</td></tr></table>` + cajaValidacion(''); h += '</section>'; return; }
     if (!f.brechas.length) { h += '<p class="pend">Sin hallazgos capturados.</p></section>'; return; }
@@ -357,7 +451,7 @@ async function generarInforme() {
   const b = $('btnInf'); if (!selJur) return;
   b.disabled = true; b.textContent = 'Generando…';
   try {
-    const d = await api({action:'informe', jur:selJur, pin:PIN});
+    const d = await api({action:'informe', jur:selJur, pin:PIN, claves:[PIN]});
     if (!d || !d.ok) throw new Error((d && d.msg) || 'sin respuesta');
     INF = d;
     $('infHoja').innerHTML = informeHTML(d);
@@ -392,7 +486,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('inform
 async function detalle(scroll) {
   if (!selJur) return;
   try {
-    const d = await api({action:'detalle', jur:selJur, pin:PIN});
+    const d = await api({action:'detalle', jur:selJur, pin:PIN, claves:[PIN]});
     if (d && d.ok) { renderDetalle(d); if (scroll) setTimeout(() => $('det').scrollIntoView({behavior:'smooth', block:'start'}), 80); }
   } catch (e) {}
 }
@@ -400,8 +494,8 @@ async function detalle(scroll) {
 async function cargar() {
   clearTimeout(tmr);
   try {
-    const r = await api({action:'tablero', pin:PIN});
-    if (r && r.pin) { pedirPin(PIN ? 'PIN incorrecto.' : ''); return; }
+    const r = await api({action:'tablero', pin:PIN, claves:[PIN]});
+    if (r && r.pin) { pedirPin(PIN ? 'PIN o contraseña incorrectos.' : ''); return; }
     if (!r || !r.ok) throw new Error('respuesta');
     render(r); await detalle(false);
   } catch (e) {
@@ -416,6 +510,7 @@ cargar();
 </script>
 </body>
 </html>
+
 
 
 
